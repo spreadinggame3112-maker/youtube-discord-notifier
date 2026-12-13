@@ -7,7 +7,7 @@ import path from 'node:path';
 import { buildDiscordPayload } from '../src/discord.js';
 import { checkOnce } from '../src/index.js';
 import { loadState, saveState } from '../src/state.js';
-import { channelIdToPlaylists, parseIsoDurationSeconds, parseRssFeed } from '../src/youtube.js';
+import { channelIdToPlaylists, checkLiveWithoutApiKey, parseIsoDurationSeconds, parseRssFeed } from '../src/youtube.js';
 
 test('channelIdToPlaylists maps UC prefix to UU, UUSH, and UULV', () => {
   const result = channelIdToPlaylists('UCutJqz56653xV2wwSvut_hQ');
@@ -152,4 +152,15 @@ test('saveState trims history to 200 entries', () => {
   assert.equal(loaded.seenVideoIds[0], 'id_50');
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('checkLiveWithoutApiKey detects videoDetails isLive and author when og:title is absent', async () => {
+  const html = `<html><head><link rel="canonical" href="https://www.youtube.com/watch?v=liveXYZ123"><title>ROAD TO DIAMOND | VALORANT LIVE - YouTube</title></head><body><script>var ytInitialPlayerResponse = {"videoDetails":{"videoId":"liveXYZ123","title":"ROAD TO DIAMOND | VALORANT LIVE","isLive":true,"author":"Spreading_Gamez"}};</script></body></html>`;
+  const fakeFetch = async () => new Response(html, { status: 200 });
+
+  const live = await checkLiveWithoutApiKey('UCtest123', fakeFetch);
+  assert.deepEqual(
+    { id: live.id, type: live.type, title: live.title, channelTitle: live.channelTitle },
+    { id: 'liveXYZ123', type: 'live', title: 'ROAD TO DIAMOND | VALORANT LIVE', channelTitle: 'Spreading_Gamez' }
+  );
 });

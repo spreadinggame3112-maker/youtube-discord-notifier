@@ -84,6 +84,14 @@ export async function isYouTubeShort(videoId, fetchImpl = fetch) {
   }
 }
 
+function decodeJsonString(raw) {
+  try {
+    return JSON.parse(`"${raw}"`);
+  } catch {
+    return raw;
+  }
+}
+
 /**
  * Checks the channel's /live page when no YouTube Data API key is configured.
  * Returns an active live item if currently streaming, otherwise null.
@@ -100,21 +108,36 @@ export async function checkLiveWithoutApiKey(channelId, fetchImpl = fetch) {
   if (!response.ok) return null;
   const html = await response.text();
 
-  const isLiveNow = html.includes('"isLiveNow":true');
+  const isLiveNow = html.includes('"isLiveNow":true') || html.includes('"isLive":true');
   if (!isLiveNow) return null;
 
   const canonical = html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([^"&]+)"/);
-  const videoId = canonical?.[1];
+  const vdVideoId = html.match(/"videoDetails":\{[^}]*"videoId":"([^"]+)"/);
+  const videoId = canonical?.[1] || vdVideoId?.[1];
   if (!videoId) return null;
 
-  const titleMatch = html.match(/<meta property="og:title" content="([^"]+)"/);
-  const channelMatch = html.match(/"ownerChannelName":"([^"]+)"/);
+  const ogTitle = html.match(/<meta property="og:title" content="([^"]+)"/);
+  const vdTitle = html.match(/"videoDetails":\{[^}]*"title":"((?:[^"\\]|\\.)*)"/);
+  const docTitle = html.match(/<title>([\s\S]*?) - YouTube<\/title>/);
+
+  let title = 'Live Stream';
+  if (ogTitle) {
+    title = decodeXmlEntities(ogTitle[1]);
+  } else if (vdTitle) {
+    title = decodeJsonString(vdTitle[1]);
+  } else if (docTitle) {
+    title = decodeXmlEntities(docTitle[1].trim());
+  }
+
+  const channelMatch =
+    html.match(/"ownerChannelName":"((?:[^"\\]|\\.)*)"/) ||
+    html.match(/"author":"((?:[^"\\]|\\.)*)"/);
 
   return {
     id: videoId,
     type: 'live',
-    title: titleMatch ? decodeXmlEntities(titleMatch[1]) : 'Live Stream',
-    channelTitle: channelMatch ? channelMatch[1] : 'YouTube',
+    title,
+    channelTitle: channelMatch ? decodeJsonString(channelMatch[1]) : 'YouTube',
     url: `https://www.youtube.com/watch?v=${videoId}`,
     thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
     publishedAt: new Date().toISOString(),
