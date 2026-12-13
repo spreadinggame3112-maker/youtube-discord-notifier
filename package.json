@@ -1,0 +1,13 @@
+{
+  "name": "youtube-discord-notifier",
+  "version": "1.0.0",
+  "description": "Sends Discord webhook notifications with @everyone ping for new YouTube videos, Shorts, and livestreams.",
+  "type": "module",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "once": "node src/index.js --once",
+    "test-webhook": "node src/index.js --test-webhook",
+    "test": "node --test test/*.test.js"
+  }
+}
